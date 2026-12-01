@@ -6,6 +6,18 @@ import { execFileSync } from 'child_process'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+jest.mock('react-notion-x', () => {
+  const React = require('react')
+  return {
+    NotionRenderer: ({ blockId }) =>
+      React.createElement('div', { 'data-rendered-block': blockId })
+  }
+})
+
+jest.mock('notion-utils', () => ({
+  getTextContent: value => value.map(segment => segment[0]).join('')
+}))
+
 jest.mock('react-notion-x/build/third-party/collection', () => {
   const React = require('react')
 
@@ -207,5 +219,85 @@ describe('Notion Gallery visibility settings', () => {
     expect(
       galleryVisibilityClassName(galleryView({ gallery_title_visible: true }))
     ).toBe('')
+  })
+})
+
+describe('Notion Feed collection fallback', () => {
+  const block = {
+    id: 'feed-block',
+    type: 'collection_view',
+    collection_id: 'collection',
+    view_ids: ['feed-view']
+  }
+  const wrap = value => ({ value })
+  const makeRecordMap = (view, blockIds = ['row-b', 'row-a', 'row-b']) => ({
+    block: {
+      'row-a': wrap({
+        id: 'row-a',
+        type: 'page',
+        properties: { title: [['First']] },
+        content: ['image-a']
+      }),
+      'row-b': wrap({
+        id: 'row-b',
+        type: 'page',
+        properties: { title: [['Second']] },
+        content: ['image-b']
+      }),
+      'image-a': wrap({ id: 'image-a', type: 'image' }),
+      'image-b': wrap({ id: 'image-b', type: 'image' }),
+      hidden: wrap({
+        id: 'hidden',
+        type: 'page',
+        properties: { title: [['Hidden']] }
+      })
+    },
+    collection: { collection: wrap({ id: 'collection', name: [['照片集']] }) },
+    collection_view: view ? { 'feed-view': wrap(view) } : {},
+    collection_query: {
+      collection: { 'feed-view': { collection_group_results: { blockIds } } }
+    },
+    signed_urls: {}
+  })
+  const render = recordMap =>
+    renderToStaticMarkup(
+      React.createElement(NotionCollection, { block, ctx: { recordMap } })
+    )
+
+  it('renders only the queried rows and their nested blocks if view metadata is missing', () => {
+    const markup = render(makeRecordMap())
+    expect(markup).toContain('照片集')
+    expect(markup).toContain('notion-collection-feed')
+    expect(markup).toContain('data-rendered-block="image-a"')
+    expect(markup).toContain('data-rendered-block="image-b"')
+    expect(markup.indexOf('Second')).toBeLessThan(markup.indexOf('First'))
+    expect(markup.match(/Second/g)).toHaveLength(1)
+    expect(markup).not.toContain('Hidden')
+  })
+
+  it('renders an explicit Feed view and respects its hidden collection name', () => {
+    const markup = render(
+      makeRecordMap({
+        id: 'feed-view',
+        type: 'feed',
+        format: { hide_linked_collection_name: true }
+      })
+    )
+    expect(markup).toContain('notion-collection-feed')
+    expect(markup).toContain('Second')
+    expect(markup).not.toContain('照片集')
+  })
+
+  it('does not expose unqueried rows for an empty result', () => {
+    const markup = render(makeRecordMap(undefined, []))
+    expect(markup).toContain('No entries')
+    expect(markup).not.toContain('First')
+    expect(markup).not.toContain('Hidden')
+  })
+
+  it('continues to delegate native table views to the original renderer', () => {
+    const markup = render(makeRecordMap({ id: 'feed-view', type: 'table' }))
+    expect(markup).toContain('data-collection-class-name')
+    expect(markup).not.toContain('notion-collection-feed')
   })
 })

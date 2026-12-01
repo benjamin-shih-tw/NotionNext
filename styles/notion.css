@@ -2323,3 +2323,13 @@ html.dark .notion-tabs-tab[aria-selected='true'] {
 html.dark .notion-tabs-panel {
   color: #e5e7eb;
 }
+
+/* Feed cards render their Notion blocks inline, rather than as page links. */
+.notion-collection-feed .notion-feed-card {
+  overflow-wrap: anywhere;
+}
+
+.notion-collection-feed .notion-asset-wrapper,
+.notion-collection-feed .notion-asset-wrapper-full {
+  max-width: 100%;
+}
