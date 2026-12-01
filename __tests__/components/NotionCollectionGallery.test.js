@@ -22,10 +22,20 @@ jest.mock('react-notion-x/build/third-party/collection', () => {
   const React = require('react')
 
   return {
-    Collection: props =>
-      React.createElement('div', {
-        'data-collection-class-name': props.className || ''
+    Collection: props => {
+      const viewId = props.block?.view_ids?.[0]
+      const recordMap = props.ctx?.recordMap
+      const view = recordMap?.collection_view?.[viewId]?.value
+      const result =
+        recordMap?.collection_query?.[props.block?.collection_id]?.[viewId]
+          ?.collection_group_results
+      return React.createElement('div', {
+        'data-collection-class-name': props.className || '',
+        'data-view-type': view?.type || '',
+        'data-cover-type': view?.format?.gallery_cover?.type || '',
+        'data-row-ids': result?.blockIds?.join(',') || ''
       })
+    }
   }
 })
 
@@ -275,14 +285,45 @@ describe('Notion Feed collection fallback', () => {
     expect(markup).not.toContain('Hidden')
   })
 
-  it('renders an explicit Feed view and respects its hidden collection name', () => {
+  it('infers a clickable gallery for queried albums when view metadata is missing', () => {
+    const recordMap = makeRecordMap()
+    recordMap.block['image-a'].value.properties = {
+      source: [['https://example.com/a.jpg']]
+    }
+    recordMap.block['image-b'].value.properties = {
+      source: [['https://example.com/b.jpg']]
+    }
+    const markup = render(recordMap)
+    expect(markup).toContain('data-view-type="gallery"')
+    expect(markup).toContain('data-cover-type="page_content_first"')
+    expect(markup).toContain('data-row-ids="row-b,row-a"')
+    expect(markup).not.toContain('notion-collection-feed')
+    expect(recordMap.collection_view).toEqual({})
+  })
+
+  it('preserves an explicit gallery view and its cover settings', () => {
     const markup = render(
       makeRecordMap({
         id: 'feed-view',
-        type: 'feed',
-        format: { hide_linked_collection_name: true }
+        type: 'gallery',
+        format: { gallery_cover: { type: 'page_cover' } }
       })
     )
+    expect(markup).toContain('data-view-type="gallery"')
+    expect(markup).toContain('data-cover-type="page_cover"')
+    expect(markup).not.toContain('notion-collection-feed')
+  })
+
+  it('renders an explicit Feed view and respects its hidden collection name', () => {
+    const recordMap = makeRecordMap({
+      id: 'feed-view',
+      type: 'feed',
+      format: { hide_linked_collection_name: true }
+    })
+    recordMap.block['image-a'].value.properties = {
+      source: [['https://example.com/a.jpg']]
+    }
+    const markup = render(recordMap)
     expect(markup).toContain('notion-collection-feed')
     expect(markup).toContain('Second')
     expect(markup).not.toContain('照片集')

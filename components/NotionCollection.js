@@ -1,3 +1,4 @@
+import { hasAlbumRows } from '@/lib/notion/collectionAlbum'
 import { galleryVisibilityClassName } from '@/lib/notion/galleryVisibilityClassName'
 import { getTextContent } from 'notion-utils'
 import { useState } from 'react'
@@ -41,6 +42,25 @@ function getCollectionViews(block, recordMap) {
       return [{ id, view, native: true }]
     }
     if (!Array.isArray(rowIds)) return []
+    if (!view?.type && hasAlbumRows(recordMap, rowIds)) {
+      return {
+        id,
+        native: true,
+        inferredGallery: true,
+        rowIds,
+        collectionId,
+        view: {
+          id,
+          type: 'gallery',
+          name: 'Gallery',
+          format: {
+            gallery_cover: { type: 'page_content_first' },
+            gallery_cover_size: 'medium',
+            gallery_properties: [{ property: 'title', visible: true }]
+          }
+        }
+      }
+    }
     return [{ id, view, native: false, rowIds }]
   })
 }
@@ -99,6 +119,33 @@ function FeedCollection({ block, ctx, view, rowIds, className }) {
   )
 }
 
+// React-notion-x needs a view record to render its native gallery. Supply a
+// local record only for the inferred view, without mutating the parent map.
+function getViewContext(ctx, selected) {
+  if (!selected.inferredGallery) return ctx
+  const { recordMap } = ctx
+  const { id, collectionId, view, rowIds } = selected
+  return {
+    ...ctx,
+    recordMap: {
+      ...recordMap,
+      collection_view: {
+        ...recordMap.collection_view,
+        [id]: { value: view }
+      },
+      collection_query: {
+        ...recordMap.collection_query,
+        [collectionId]: {
+          ...recordMap.collection_query[collectionId],
+          [id]: {
+            collection_group_results: { blockIds: [...new Set(rowIds)] }
+          }
+        }
+      }
+    }
+  }
+}
+
 function CompatibleCollection({ views, ...props }) {
   const [selectedId, setSelectedId] = useState(views[0].id)
   const selected = views.find(view => view.id === selectedId) || views[0]
@@ -129,6 +176,7 @@ function CompatibleCollection({ views, ...props }) {
           key={selected.id}
           {...props}
           block={{ ...props.block, view_ids: [selected.id] }}
+          ctx={getViewContext(props.ctx, selected)}
         />
       ) : (
         <FeedCollection
@@ -143,7 +191,7 @@ function CompatibleCollection({ views, ...props }) {
 
 export default function NotionCollection(props) {
   const views = getCollectionViews(props.block, props.ctx?.recordMap)
-  if (views.some(view => !view.native)) {
+  if (views.some(view => !view.native || view.inferredGallery)) {
     return (
       <CompatibleCollection key={props.block.id} {...props} views={views} />
     )

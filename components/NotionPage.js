@@ -1,5 +1,6 @@
 import { siteConfig } from '@/lib/config'
 import { compressImage, mapImgUrl } from '@/lib/db/notion/mapImage'
+import { getAlbumImageSource, isCollectionAlbumPage } from '@/lib/notion/collectionAlbum'
 import NotionEmbed from '@/components/NotionEmbed'
 import NotionLink from '@/components/NotionLink'
 import { isBrowser } from '@/lib/utils'
@@ -22,6 +23,7 @@ const NotionPage = ({ post, className, darkMode }) => {
   const POST_DISABLE_GALLERY_CLICK = siteConfig('POST_DISABLE_GALLERY_CLICK')
   const POST_DISABLE_DATABASE_CLICK = siteConfig('POST_DISABLE_DATABASE_CLICK')
   const SPOILER_TEXT_TAG = siteConfig('SPOILER_TEXT_TAG')
+  const mapImageUrl = isCollectionAlbumPage(post) ? mapAlbumImageUrl : mapImgUrl
 
   const zoomRef = useRef(null)
   const IMAGE_ZOOM_IN_WIDTH = siteConfig('IMAGE_ZOOM_IN_WIDTH', 1200)
@@ -121,7 +123,7 @@ const NotionPage = ({ post, className, darkMode }) => {
         recordMap={post?.blockMap}
         darkMode={darkMode}
         mapPageUrl={mapPageUrl}
-        mapImageUrl={mapImgUrl}
+        mapImageUrl={mapImageUrl}
         components={{
           Code,
           Collection,
@@ -141,6 +143,9 @@ const NotionPage = ({ post, className, darkMode }) => {
     </div>
   )
 }
+
+const mapAlbumImageUrl = (img, block, ...args) =>
+  mapImgUrl(getAlbumImageSource(img, block), block, ...args)
 
 const hasCodeBlock = blockMap => {
   const blocks = blockMap?.block
