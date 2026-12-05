@@ -13,13 +13,34 @@ function githubHeaders() {
   }
 }
 
+function githubFailureMessage(status, payload, action) {
+  const detail = typeof payload?.message === 'string'
+    ? payload.message.slice(0, 240)
+    : ''
+  const suffix = detail ? ` GitHub 回覆：${detail}` : ''
+
+  if (status === 401) {
+    return `GitHub Token 無效或已過期（HTTP 401）。請更新 Vercel 的 GITHUB_TOKEN。${suffix}`
+  }
+  if (status === 403) {
+    return `GitHub 拒絕${action}（HTTP 403）。請確認 GITHUB_TOKEN 對 benjamin-shih-tw/NotionNext 具有 Contents: Read and write 權限，且帳號有該 Repository 的寫入權限。${suffix}`
+  }
+  if (status === 404) {
+    return `GitHub 找不到目標檔案，或 Token 無法存取該 Repository（HTTP 404）。${suffix}`
+  }
+  return `GitHub ${action}失敗（HTTP ${status}）。${suffix}`
+}
+
 async function readLatest() {
   const response = await fetch(CONTENTS_URL + '?ref=main', {
     headers: githubHeaders(),
     cache: 'no-store',
     signal: AbortSignal.timeout(10000)
   })
-  if (!response.ok) throw new Error('GitHub read failed')
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(githubFailureMessage(response.status, payload, '讀取'))
+  }
   const file = await response.json()
   const data = validateHomepage(JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')))
   if (!data || typeof file.sha !== 'string') throw new Error('Invalid homepage data')
@@ -82,7 +103,12 @@ export default async function handler(req, res) {
     if (!response.ok) return res.status(502).json({ error: 'GitHub 發布失敗，請檢查 Token 權限與到期日。' })
     const result = await response.json()
     return res.status(200).json({ sha: result.content.sha, commitUrl: result.commit.html_url })
-  } catch {
-    return res.status(502).json({ error: 'GitHub 請求失敗或逾時。請重新載入確認是否已發布，再重試。' })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    return res.status(502).json({
+      error: message.startsWith('GitHub ')
+        ? message
+        : 'GitHub 請求失敗或逾時。請重新載入確認是否已發布，再重試。'
+    })
   }
 }
