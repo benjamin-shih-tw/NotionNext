@@ -100,7 +100,12 @@ export default async function handler(req, res) {
     if (response.status === 409 || response.status === 422) {
       return res.status(409).json({ error: 'GitHub 發布衝突，請重新載入後再試。' })
     }
-    if (!response.ok) return res.status(502).json({ error: 'GitHub 發布失敗，請檢查 Token 權限與到期日。' })
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null)
+      return res.status(502).json({
+        error: githubFailureMessage(response.status, payload, '發布')
+      })
+    }
     const result = await response.json()
     return res.status(200).json({ sha: result.content.sha, commitUrl: result.commit.html_url })
   } catch (error) {
