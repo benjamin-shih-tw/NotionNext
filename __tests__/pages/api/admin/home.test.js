@@ -132,6 +132,23 @@ test('publishes only validated homepage fields to the fixed repository and branc
   expect(JSON.stringify(res.body)).not.toContain(process.env.GITHUB_TOKEN)
 })
 
+test('explains missing GitHub Contents write permission when publishing is forbidden', async () => {
+  fetch.mockResolvedValueOnce(latest()).mockResolvedValueOnce({
+    ok: false,
+    status: 403,
+    json: async () => ({ message: 'Resource not accessible by personal access token' })
+  })
+  const res = response()
+  await handler(request({
+    body: { ...content, heroDescription: 'Updated introduction', sha }
+  }), res)
+  expect(res.statusCode).toBe(502)
+  expect(res.body.error).toContain('HTTP 403')
+  expect(res.body.error).toContain('Contents: Read and write')
+  expect(res.body.error).toContain('Resource not accessible by personal access token')
+  expect(JSON.stringify(res.body)).not.toContain(process.env.GITHUB_TOKEN)
+})
+
 test('does not create an unnecessary deployment when nothing changed', async () => {
   fetch.mockResolvedValueOnce(latest())
   const res = response()
